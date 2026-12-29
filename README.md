@@ -3,13 +3,18 @@
 Turn documents into Markdown on your own computer. A local web page for Microsoft's
 [MarkItDown](https://github.com/microsoft/markitdown), so nobody has to use the command line.
 
-**Status: early version, being tested on Windows.**
+![Files listed and ready to convert](docs/images/file-list.png)
+
+- Accepts PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx, .xls), HTML, CSV, JSON, XML, ZIP and EPUB.
+- Your files never leave your computer. No login.
+- Add many files at once. Download each one, or all of them as a ZIP.
+- Windows first. Mac and Linux can follow later.
 
 ## Run it (Windows 10 or 11)
 
 1. Download this repository (green **Code** button, then **Download ZIP**) and unzip it.
 2. Double-click `start.bat`. The first run needs the internet, about 1 GB of free space and a few minutes.
-3. Chrome opens on the page. Keep the black window open; closing it stops the website.
+3. The black window shows each step, then Chrome opens on the page. Keep the window open; closing it stops the website.
 
 Windows may warn about a downloaded file. Choose **More info**, then **Run anyway**.
 If it says a Windows component is missing, install the
@@ -19,9 +24,21 @@ If it says a Windows component is missing, install the
 
 `uv run pytest` runs the tests. `uv run python -m app` starts the app on any system.
 
-- Accepts PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx, .xls), HTML, CSV, JSON, XML, ZIP and EPUB.
-- Your files never leave your computer. No login.
-- Windows first. Mac and Linux can follow later.
+## What it looks like
 
-See the [design](docs/superpowers/specs/2026-12-29-markdown-studio-design.md) and the
-[task list](docs/superpowers/plans/2026-12-29-markdown-studio.md).
+![A coral line scanning a document while it converts](docs/images/converting.png)
+
+![Results with a ZIP download](docs/images/done.png)
+
+## Good to know
+
+- Audio, pictures and YouTube links are not accepted, because they need online services.
+- A scanned PDF has no text inside, so it cannot be converted.
+- Save older .doc and .ppt files as .docx or .pptx first.
+- The limit is 100 MB per file.
+
+## More
+
+[Design](docs/superpowers/specs/2026-12-29-markdown-studio-design.md),
+[task list](docs/superpowers/plans/2026-12-29-markdown-studio.md),
+[MIT licence](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md).
