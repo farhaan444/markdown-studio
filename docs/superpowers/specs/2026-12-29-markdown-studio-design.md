@@ -14,7 +14,7 @@ It gives [MarkItDown](https://github.com/microsoft/markitdown) a page in Chrome.
 | Result | The page names any file that could not be converted. The rest download as one ZIP. |
 | Look | [Dark scan line](../../design/dark-scan-line.md). |
 | Computers | Windows first. Mac and Linux can follow later. |
-| Sharing | A public GitHub repository. |
+| Sharing | A GitHub repository, public from the start. |
 
 ## How the page works
 
@@ -59,7 +59,7 @@ Each step waits for the owner's go-ahead.
 2. Build the converter, tested with a sample of every file type plus broken, empty and scanned files.
 3. Build the page.
 4. Make the start file and test it from an empty folder on Windows.
-5. Go public: README with pictures, MIT licence, security check, then make the repository public.
+5. Release: README with pictures, MIT licence and a security check.
 
 ## Risks
 

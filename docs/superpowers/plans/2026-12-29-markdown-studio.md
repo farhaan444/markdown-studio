@@ -23,7 +23,7 @@ page holds the queue and converts one file at a time. A Windows start file insta
 - No percentage progress. Show "File N of M".
 - Look and colours: `docs/design/dark-scan-line.md`.
 - Windows 10 and 11 first.
-- This repository will be public: no personal paths, names or files in it.
+- This repository is public: no secrets, personal paths, names or files in any commit.
 
 ## Review Focus
 
@@ -139,14 +139,14 @@ next file, so a fast conversion is still seen (at most about 1.5 s extra per fil
   run `uv run --locked python -m app`, keep the window open with a plain message on any error. Works from a path with spaces.
 - [ ] Owner test on Windows from an empty folder (about 1 GB free). **Stop: owner's go-ahead.**
 
-## Build step 5: go public
+## Build step 5: release
 
 ### Task 8: Documentation
 
 - [ ] README with screenshots, download and start instructions, the Windows warning, file types, privacy.
   Add `LICENSE` (MIT) and `THIRD_PARTY_NOTICES.md`.
 
-### Task 9: Check and publish
+### Task 9: Final check
 
 - [ ] Security review of the server and dependencies; scan history for secrets and personal details.
-- [ ] Ask the owner, then make the repository public.
+- [ ] Tell the owner it is ready to share.
