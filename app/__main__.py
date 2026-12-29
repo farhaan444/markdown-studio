@@ -1,17 +1,60 @@
 """Starts the converter and opens the page: python -m app"""
+import importlib
 import os
+import shutil
 import socket
 import subprocess
 import sys
 import tempfile
+import uuid
 import webbrowser
 from pathlib import Path
 
 import uvicorn
 
-from app.server import create_app
-
 FIRST_PORT = 8765
+RUNTIME_HELP = (
+    "A Windows component is missing. Install the Microsoft Visual C++ Redistributable from\n"
+    "https://aka.ms/vs/17/release/vc_redist.x64.exe and then start Markdown Studio again."
+)
+
+
+def _try_lock(handle) -> bool:
+    """A lock the system drops by itself when the program ends, however it ends."""
+    try:
+        if sys.platform == "win32":
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        return False
+    return True
+
+
+def new_workdir(root: Path):
+    """This run's own folder, after clearing those left by windows that were closed."""
+    root.mkdir(parents=True, exist_ok=True)
+    for lock in root.glob("*.lock"):
+        with lock.open("r+b") as handle:
+            if not _try_lock(handle):
+                continue  # another copy is still running
+        shutil.rmtree(lock.with_suffix(""), ignore_errors=True)
+        lock.unlink(missing_ok=True)
+    workdir = root / uuid.uuid4().hex
+    handle = workdir.with_suffix(".lock").open("w+b")
+    _try_lock(handle)
+    return workdir, handle
+
+
+def check_runtime(load=importlib.import_module) -> None:
+    try:
+        load("onnxruntime")  # the converter's file-type model; needs Microsoft's runtime on Windows
+    except ImportError as error:
+        raise SystemExit(f"{RUNTIME_HELP}\n\nDetails: {error}")
 
 
 def free_socket(first: int, tries: int = 50) -> socket.socket:
@@ -61,12 +104,17 @@ class Server(uvicorn.Server):
 
 
 def main() -> None:
+    check_runtime()
+    from app.server import create_app  # after the check, because it loads the converter
+
     sock = free_socket(FIRST_PORT)
     port = sock.getsockname()[1]
-    # one folder per port, so a second copy never clears the first one's files
-    workdir = Path(tempfile.gettempdir()) / f"markdown-studio-{port}"
+    workdir, lock = new_workdir(Path(tempfile.gettempdir()) / "markdown-studio")
     config = uvicorn.Config(create_app(workdir), log_level="warning")
-    Server(config, f"http://127.0.0.1:{port}/").run(sockets=[sock])
+    try:
+        Server(config, f"http://127.0.0.1:{port}/").run(sockets=[sock])
+    finally:
+        lock.close()
 
 
 if __name__ == "__main__":

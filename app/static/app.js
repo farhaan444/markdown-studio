@@ -2,6 +2,7 @@ import { createScan, SAMPLE_LINES } from "./scan.js";
 
 const $ = (selector) => document.querySelector(selector);
 const STOPPED = "The converter has stopped. Start it again, then reload this page.";
+const MAX_BYTES = 100 * 1024 * 1024;
 const ICONS = {
   remove: "M4 4l8 8M12 4l-8 8",
   get: "M8 2.5v7.5M4.700 7L8 10.300 11.300 7M3 13.500h10",
@@ -125,6 +126,11 @@ function renderResults() {
 }
 
 async function upload(file, data) {
+  if (data.size > MAX_BYTES) {
+    Object.assign(file, { status: "refused", reason: "This file is over 100 MB." });
+    render();
+    return;
+  }
   const form = new FormData();
   form.append("file", data, data.name);
   try {
@@ -132,8 +138,10 @@ async function upload(file, data) {
     if (ok) Object.assign(file, { id: body.id, kind: body.kind, size: body.size, status: "ready" });
     else Object.assign(file, { status: "refused", reason: body.reason ?? "This file could not be added." });
   } catch (error) {
-    Object.assign(file, { status: "refused", reason: "Not added." });
-    $("#notice").textContent = STOPPED;
+    // the browser also fails like this for a dropped folder or a file that has moved
+    const running = await fetch("icon.svg").then((response) => response.ok, () => false);
+    Object.assign(file, { status: "refused", reason: running ? "This could not be read. Folders can't be added, so add the files inside." : "Not added." });
+    if (!running) $("#notice").textContent = STOPPED;
   }
   render();
 }

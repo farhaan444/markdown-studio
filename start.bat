@@ -4,6 +4,8 @@ title Markdown Studio
 rem Everything is kept inside this folder. Delete the folder and it is all gone.
 cd /d "%~dp0"
 
+if not exist "pyproject.toml" goto unzipped
+
 set "UV_HOME=%CD%\.uv"
 set "UV=%UV_HOME%\uv.exe"
 set "UV_CACHE_DIR=%UV_HOME%\cache"
@@ -21,10 +23,16 @@ echo Starting Markdown Studio...
 if errorlevel 1 goto failed
 goto end
 
+:unzipped
+echo.
+echo Unzip the whole folder first, then double-click start.bat inside it.
+pause
+goto end
+
 :failed
 echo.
 echo Markdown Studio could not start. The message above says why.
-echo Check your internet connection if this is the first run, then try again.
+echo On the first run, check your internet connection and try again.
 pause
 
 :end

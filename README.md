@@ -12,6 +12,8 @@ Turn documents into Markdown on your own computer. A local web page for Microsof
 3. Chrome opens on the page. Keep the black window open; closing it stops the website.
 
 Windows may warn about a downloaded file. Choose **More info**, then **Run anyway**.
+If it says a Windows component is missing, install the
+[Microsoft Visual C++ Redistributable](https://aka.ms/vs/17/release/vc_redist.x64.exe) and start again.
 
 ## For developers
 

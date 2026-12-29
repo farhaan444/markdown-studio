@@ -1,6 +1,7 @@
 """Works out what a file really is by looking inside it, and refuses what the app cannot convert."""
 import csv
 import json
+import re
 import zipfile
 from dataclasses import dataclass
 from pathlib import Path
@@ -20,6 +21,8 @@ KINDS = {
 }
 _NAMES = {".docx": "Word", ".pptx": "PowerPoint", ".xlsx": "Excel", ".xls": "Excel",
           ".pdf": "PDF", ".epub": "e-book", ".zip": "ZIP"}
+_OFFICE_PARTS = tuple((re.compile(rf"{folder}/{part}\d*\.xml"), ext) for folder, part, ext in
+                      (("word", "document", ".docx"), ("ppt", "presentation", ".pptx"), ("xl", "workbook", ".xlsx")))
 _OLE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 _MEDIA_STARTS = (b"\x89PNG", b"\xff\xd8\xff", b"GIF8", b"BM", b"ID3", b"\xff\xfb", b"\xff\xf3",
                  b"OggS", b"fLaC", b"\x1aE\xdf\xa3")
@@ -56,12 +59,9 @@ def _zip_extension(path: Path, ext: str) -> str:
     try:
         with zipfile.ZipFile(path) as archive:
             names = set(archive.namelist())
-            if "word/document.xml" in names:
-                return ".docx"
-            if "ppt/presentation.xml" in names:
-                return ".pptx"
-            if "xl/workbook.xml" in names:
-                return ".xlsx"
+            for part, found in _OFFICE_PARTS:
+                if any(part.fullmatch(name) for name in names):  # Office sometimes numbers it: document2.xml
+                    return found
             if "mimetype" in names and archive.getinfo("mimetype").file_size < 100:
                 if archive.read("mimetype").strip() == b"application/epub+zip":
                     return ".epub"
@@ -118,7 +118,7 @@ def identify(path: Path, name: str) -> Detection:
         raise Refused(EMPTY)
     if b"%PDF-" in head[:1024] and ext not in (".html", ".htm", ".csv", ".json", ".xml"):
         real = ".pdf"
-    elif head.startswith(b"PK"):
+    elif head.startswith((b"PK\x03\x04", b"PK\x05\x06")):
         real = _zip_extension(path, ext)
     elif head.startswith(_OLE):
         real = _ole_extension(path, ext)

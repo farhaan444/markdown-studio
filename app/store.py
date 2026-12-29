@@ -22,8 +22,9 @@ def output_name(name: str) -> str:
     base = re.split(r"[\\/]", name)[-1]
     stem = base.rsplit(".", 1)[0] if "." in base else base
     stem = re.sub(r'[<>:"/\\|?*\x00-\x1f]', "_", stem).strip(". ")[:150] or "file"
-    if stem.split(".")[0].upper() in _RESERVED:
-        stem += "_"
+    first, dot, rest = stem.partition(".")
+    if first.upper() in _RESERVED:  # Windows treats CON.anything as the console
+        stem = f"{first}_{dot}{rest}"
     return f"{stem}.md"
 
 
@@ -79,10 +80,13 @@ class Store:
             target = self.folder / f"{entry.id}.md"
             target.write_text(markdown, encoding="utf-8")
             entry.output_name = self._unused(output_name(entry.name))
+            if entry.id not in self.entries:  # removed while it was converting
+                self._unlink(target, entry.source)
+                return
             entry.markdown = target
             # a few real lines for the page's scan animation to reveal
             entry.preview = [line[:40] for line in markdown.splitlines()[:40] if line.strip()][:10]
-            entry.source.unlink(missing_ok=True)
+            self._unlink(entry.source)
 
     def _unused(self, name: str) -> str:
         taken = {other.output_name.lower() for other in self.entries.values() if other.output_name}
@@ -95,6 +99,13 @@ class Store:
     def delete(self, file_id: str) -> None:
         entry = self.entries.pop(file_id, None)
         if entry:
-            entry.source.unlink(missing_ok=True)
-            if entry.markdown:
-                entry.markdown.unlink(missing_ok=True)
+            self._unlink(entry.source, entry.markdown)
+
+    @staticmethod
+    def _unlink(*paths: Path | None) -> None:
+        for path in paths:
+            if path:
+                try:
+                    path.unlink(missing_ok=True)
+                except OSError:
+                    pass  # Windows keeps a file that is in use; it goes when the work folder is cleared

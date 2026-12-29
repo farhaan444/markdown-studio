@@ -41,6 +41,10 @@ def create_app(workdir: Path) -> FastAPI:
         origin = request.headers.get("origin")
         if request.method not in ("GET", "HEAD") and origin and urlsplit(origin).netloc != request.headers.get("host"):
             return Response(status_code=403)
+        # refuse a huge upload before it is written anywhere
+        length = request.headers.get("content-length", "")
+        if request.method == "POST" and length.isdigit() and int(length) > MAX_BYTES + 64 * 1024:
+            return JSONResponse({"reason": "This file is over 100 MB."}, status_code=413, headers=HEADERS)
         response = await call_next(request)
         response.headers.update(HEADERS)
         return response

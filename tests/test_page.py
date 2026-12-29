@@ -210,3 +210,20 @@ def test_download_button_uses_the_button_type(page, tmp_path):
     page.locator("#convert").click()
     expect(page.locator("#download")).to_have_css("font-size", "21px", timeout=10000)
     expect(page.locator("#download")).to_have_css("font-weight", "700")
+
+
+def test_unreadable_drop_does_not_claim_the_converter_stopped(page, tmp_path):
+    page.route("**/api/files", lambda route: route.abort())
+    choose(page, file(tmp_path, "people.csv"))
+    expect(rows(page).first).to_contain_text("could not be read")
+    expect(page.locator("#notice")).to_have_text("")
+
+
+def test_oversize_file_is_not_uploaded(page):
+    page.evaluate("""() => { const big = new File(['a'], 'big.csv');
+        Object.defineProperty(big, 'size', { value: 200 * 1024 * 1024 });
+        const drop = new Event('drop', { bubbles: true, cancelable: true });
+        Object.defineProperty(drop, 'dataTransfer', { value: { types: ['Files'], files: [big] } });
+        document.body.dispatchEvent(drop); }""")
+    expect(rows(page).first).to_contain_text("This file is over 100 MB.")
+    assert not any("api/files" in url for url in page.requests)
