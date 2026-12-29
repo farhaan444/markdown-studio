@@ -20,7 +20,7 @@ page holds the queue and converts one file at a time. A Windows start file insta
 - Nothing leaves the computer: no URL conversion, no plugins, no `audio-transcription`, `youtube` or `az-*` extras, no CDN assets.
 - Server binds to `127.0.0.1` only.
 - Files convert one by one. A failure never stops the queue.
-- No percentage progress. Show "File N of M".
+- Show "File N of M" and an estimated percentage per file; never 100% before the converter has finished.
 - Look and colours: `docs/design/dark-scan-line.md`.
 - Windows 10 and 11 first.
 - This repository is public: no secrets, personal paths, names or files in any commit.

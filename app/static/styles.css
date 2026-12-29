@@ -46,7 +46,18 @@ h1 { font-size: clamp(36px, 4vw, 56px); line-height: 1; letter-spacing: -0.03em;
 .working { position: relative; }
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 
-.results { padding: clamp(28px, 4vw, 48px); display: flex; flex-direction: column; justify-content: flex-end; align-items: flex-start; gap: 20px; }
+.results { padding: clamp(28px, 4vw, 48px); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; gap: 20px; }
+#tick { flex: none; width: clamp(120px, 18vw, 190px); height: auto; margin-bottom: 8px; fill: none; }
+#tick circle { fill: var(--mint); }
+#tick path { stroke: var(--page); stroke-width: 11; stroke-linecap: round; stroke-linejoin: round; stroke-dasharray: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  #tick { animation: arrive 320ms var(--ease-out) both; }
+  #tick path { animation: draw 420ms var(--ease-out) 180ms both; }
+}
+@keyframes arrive { from { opacity: 0; transform: scale(0.9); } }
+@keyframes draw { from { stroke-dashoffset: 1; } }
+#result { font-size: 22px; color: var(--on-stage); }
+#failures:empty { display: none; }
 #failures { display: flex; flex-direction: column; gap: 8px; max-height: 40vh; overflow: auto; color: var(--fail); font-size: 18px; max-width: 60ch; overflow-wrap: anywhere; }
 
 button, a.primary { font-family: inherit; cursor: pointer; transition: transform 140ms var(--ease-out), filter 140ms ease; }
@@ -66,6 +77,21 @@ h2 { font-size: 20px; font-weight: 700; }
 #files li { min-height: 76px; padding: 8px 4px 8px 0; display: flex; align-items: center; gap: 14px; border-bottom: 1px solid var(--line); transition: opacity 200ms var(--ease-out), transform 200ms var(--ease-out); }
 @starting-style { #files li { opacity: 0; transform: translateY(8px); } }
 .text { flex: 1; min-width: 0; }
+.badge { flex: none; display: grid; }
+.badge .sheet { fill: #55737A; }
+.badge .fold { fill: #fff; opacity: 0.4; }
+.badge text { fill: #fff; font-weight: 700; font-size: 10.5px; }
+.badge[data-type="PDF"] .sheet { fill: #C62828; }
+.badge[data-type="DOC"] .sheet { fill: #1B5EBE; }
+.badge[data-type="XLS"] .sheet { fill: #1E7B45; }
+.badge[data-type="PPT"] .sheet { fill: #C4461F; }
+.badge[data-type="HTML"] .sheet { fill: #7443B5; }
+.badge[data-type="CSV"] .sheet { fill: #0F766E; }
+.badge[data-type="JSON"] .sheet { fill: #8A6100; }
+.badge[data-type="XML"] .sheet { fill: #4F5D7A; }
+.badge[data-type="ZIP"] .sheet { fill: #8D5A2B; }
+.badge[data-type="EPUB"] .sheet { fill: #B0296B; }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .name { font-weight: 600; font-size: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .detail { font-size: 15px; color: var(--wait); }
 li[data-status="converting"] .detail { color: var(--yellow); }

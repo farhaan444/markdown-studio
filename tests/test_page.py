@@ -11,6 +11,7 @@ import pytest
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
+from app import store
 from app.server import create_app
 from tests import samples
 
@@ -227,3 +228,67 @@ def test_oversize_file_is_not_uploaded(page):
         document.body.dispatchEvent(drop); }""")
     expect(rows(page).first).to_contain_text("This file is over 100 MB.")
     assert not any("api/files" in url for url in page.requests)
+
+
+def test_each_file_type_has_its_own_coloured_icon(page, tmp_path):
+    choose(page, file(tmp_path, "report.pdf"), file(tmp_path, "budget.xlsx"), file(tmp_path, "letter.docx"),
+           file(tmp_path, "photo.png", samples.png))
+    badges = page.locator("#files .badge")
+    expect(badges).to_have_text(["PDF", "XLS", "DOC", "PNG"])
+    expect(page.locator("#convert")).to_have_text("Convert 3 files")
+    colours = [badges.nth(n).locator("path").first.evaluate("p => getComputedStyle(p).fill") for n in range(4)]
+    assert len(set(colours)) == 4
+
+
+@pytest.fixture
+def slow(monkeypatch):
+    """Makes each conversion take a while, as a large file does."""
+    real = store.convert
+
+    def wait(path, name):
+        time.sleep(2.5)
+        return real(path, name)
+
+    monkeypatch.setattr(store, "convert", wait)
+
+
+def percent(page):
+    return int(page.locator("#percent").get_attribute("aria-valuenow"))
+
+
+def test_percentage_climbs_and_waits_for_the_converter(page, tmp_path, slow):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    seen = []
+    for _ in range(4):
+        page.wait_for_timeout(500)
+        seen.append(percent(page))
+    assert seen == sorted(seen) and 0 < seen[0] < seen[-1] < 100, seen
+    expect(page.locator("#percent")).to_have_attribute("aria-valuenow", "100", timeout=5000)
+    expect(page.locator("#result")).to_be_visible(timeout=10000)
+
+
+def test_percentage_climbs_with_reduced_motion_too(browser, running, tmp_path, slow):
+    context = browser.new_context(reduced_motion="reduce")
+    tab = context.new_page()
+    tab.goto(running.url)
+    choose(tab, file(tmp_path, "people.csv"))
+    tab.locator("#convert").click()
+    tab.wait_for_timeout(1200)
+    assert 0 < percent(tab) < 100
+    context.close()
+
+
+def test_results_show_a_completed_tick(page, tmp_path):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    expect(page.locator("#done-title")).to_have_text("Completed", timeout=10000)
+    expect(page.locator("#tick")).to_be_visible()
+    expect(page.locator("#result")).to_have_text("1 file is ready")
+
+
+def test_no_tick_when_nothing_converted(page, tmp_path):
+    choose(page, file(tmp_path, "scan.pdf", lambda p: samples.pdf(p, text=None)))
+    page.locator("#convert").click()
+    expect(page.locator("#done-title")).to_have_text("Not completed", timeout=10000)
+    expect(page.locator("#tick")).to_be_hidden()

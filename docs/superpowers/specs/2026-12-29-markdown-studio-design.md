@@ -21,7 +21,9 @@ It gives [MarkItDown](https://github.com/microsoft/markitdown) a page in Chrome.
 1. You drop files on the page or choose them. Each appears in the list with its detected type and size, and can be removed.
 2. A file that is not supported is refused straight away, with the reason.
 3. You press Convert. The coral line scans each document and its words settle as Markdown.
-4. The page shows "File 2 of 5" while it works. MarkItDown reports no percentage, so the page does not invent one.
+4. The page shows "File 2 of 5", and the line crosses each document from top to bottom with a percentage.
+   MarkItDown reports no progress, so the percentage is an estimate from the file type and size. It waits below
+   100% until the converter has really finished.
 5. At the end the page says how many files are ready and names any that failed, with the reason.
 6. You press Download ZIP, or download a single file. One converted file downloads as the .md itself, not a ZIP.
 

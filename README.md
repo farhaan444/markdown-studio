@@ -26,7 +26,7 @@ If it says a Windows component is missing, install the
 
 ## What it looks like
 
-![A coral line scanning a document while it converts](docs/images/converting.png)
+![A coral line with a percentage moving down a document while it converts](docs/images/converting.png)
 
 ![Results with a ZIP download](docs/images/done.png)
 

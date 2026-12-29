@@ -25,9 +25,12 @@
       </section>
       <section class="working" data-for="busy">
         <canvas id="scan" role="img" aria-label="A bright line scans the document and turns it into Markdown"></canvas>
+        <span class="unseen" id="percent" role="progressbar" aria-label="Converting this file (estimated)" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></span>
       </section>
       <section class="results" data-for="done">
-        <h1 id="result" tabindex="-1"></h1>
+        <svg id="tick" viewBox="0 0 120 120" aria-hidden="true"><circle cx="60" cy="60" r="54"/><path pathLength="1" d="M36 62l16 16 33-35"/></svg>
+        <h1 id="done-title" tabindex="-1"></h1>
+        <p id="result"></p>
         <ul id="failures"></ul>
         <a class="primary download-main" id="download" download></a>
       </section>

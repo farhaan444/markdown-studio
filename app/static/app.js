@@ -9,7 +9,7 @@ const ICONS = {
 };
 
 const state = { view: "ready", files: [], current: 0 };
-const scan = createScan($("#scan"));
+const scan = createScan($("#scan"), (percent) => $("#percent").setAttribute("aria-valuenow", percent));
 const sample = createScan($("#sample"));
 let adding = Promise.resolve();
 
@@ -52,6 +52,30 @@ function icon(name) {
   return svg;
 }
 
+const LABELS = { PDF: "PDF", Word: "DOC", PowerPoint: "PPT", Excel: "XLS", "Web page": "HTML", CSV: "CSV", JSON: "JSON", XML: "XML", ZIP: "ZIP", "E-book": "EPUB" };
+
+function svgNode(tag, attributes) {
+  const node = document.createElementNS("http://www.w3.org/2000/svg", tag);
+  for (const [key, value] of Object.entries(attributes)) node.setAttribute(key, value);
+  return node;
+}
+
+// a small sheet of paper in the file type's colour; the row's text already names the type
+function badge(file) {
+  const fromName = file.name.includes(".") ? file.name.split(".").pop().slice(0, 4).toUpperCase() : "FILE";
+  const label = LABELS[file.kind] ?? fromName;
+  const svg = svgNode("svg", { width: 36, height: 44, viewBox: "0 0 36 44", "aria-hidden": "true" });
+  const text = svgNode("text", { x: 18, y: 32, "text-anchor": "middle" });
+  text.textContent = label;
+  svg.append(
+    svgNode("path", { class: "sheet", d: "M5 0h19l12 12v27a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5V5a5 5 0 0 1 5-5z" }),
+    svgNode("path", { class: "fold", d: "M24 0l12 12H28a4 4 0 0 1-4-4z" }),
+    text);
+  const node = element("span", { className: "badge" }, svg);
+  node.dataset.type = file.status === "refused" ? "none" : LABELS[file.kind] ?? "none";
+  return node;
+}
+
 const DETAILS = {
   checking: () => "Checking",
   ready: (file) => `${file.kind}, ${formatSize(file.size)}`,
@@ -66,6 +90,7 @@ function updateRow(file) {
   const busy = state.view === "busy";
   const status = busy && file.status === "ready" ? "waiting" : file.status;
   file.row.dataset.status = status;
+  file.row.querySelector(".badge").replaceWith(badge(file));
   file.row.querySelector(".detail").textContent = DETAILS[status](file);
 
   const wanted = status === "converted" ? "get" : state.view === "ready" && status !== "checking" ? "remove" : "";
@@ -109,6 +134,8 @@ function render() {
 function renderResults() {
   const good = converted();
   const bad = state.files.filter((file) => file.status === "failed" || file.status === "refused");
+  $("#done-title").textContent = good.length === 0 ? "Not completed" : "Completed";
+  $("#tick").toggleAttribute("hidden", good.length === 0);
   $("#result").textContent = good.length === 0 ? "Nothing could be converted" : good.length === 1 ? "1 file is ready" : `${good.length} files are ready`;
   $("#failures").replaceChildren(...bad.map((file) => element("li", { textContent: `${file.name}: ${file.reason}` })));
 
@@ -155,6 +182,7 @@ function add(list) {
       element("div", { className: "name", textContent: data.name, title: data.name }),
       element("div", { className: "detail" })));
     const file = { name: data.name, status: "checking", row };
+    row.prepend(badge(file));
     state.files.push(file);
     $("#files").append(row);
     adding = adding.then(() => upload(file, data));
@@ -195,7 +223,7 @@ async function convertAll() {
       file.status = "converting";
       render();
       file.row.scrollIntoView({ block: "nearest" });
-      scan.start();
+      scan.start(file);
       const { ok, body } = await call(`api/files/${file.id}/convert`, { method: "POST" });
       if (ok) Object.assign(file, { status: "converted", outputName: body.output_name });
       else Object.assign(file, { status: "failed", reason: body.reason ?? "The converter no longer has this file. Add it again." });
@@ -214,7 +242,7 @@ async function convertAll() {
   state.view = "done";
   renderResults();
   render();
-  $("#result").focus();
+  $("#done-title").focus();
 }
 
 $("#choose").addEventListener("click", () => $("#picker").click());

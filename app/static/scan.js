@@ -3,13 +3,30 @@
 export const SAMPLE_LINES = ["# Project proposal", "", "We will **rebuild** the", "booking page in *six*", "weeks.", "", "## Goals", "- Faster checkout", "- Fewer support calls", "- Works on phones"];
 
 const ENTER = 300;
-const SWEEP = 1100;
+const FILL = 1000; // the line never crosses the paper faster than this, so it can be seen
+const RAMP = 300;
+const SETTLE = 900;
 const HOLD = 300;
 const LEAVE = 150;
+const FAIL = 900;
 const STILL = 600;
-// how far down the paper the line waits while the converter is still working
-const WAIT_FROM = 0.06;
-const WAIT_TO = 0.22;
+const TICK = 100;
+
+// MarkItDown reports no progress, so the percentage is an estimate from the file's type and size:
+// [fixed milliseconds, milliseconds per megabyte]
+const PACE = { PDF: [1200, 3500], Excel: [800, 5000], Word: [600, 1500], PowerPoint: [600, 800], ZIP: [1500, 2000] };
+
+export function expectedTime({ kind, size = 0 }) {
+  const [fixed, perMegabyte] = PACE[kind] ?? [500, 600];
+  return fixed + (perMegabyte * size) / 1024 / 1024;
+}
+
+// steady up to 90%, then ever slower; it only reaches 100% when the converter has really finished
+export function estimate(elapsed, expected) {
+  const x = elapsed / expected;
+  const paced = x < 1 ? 0.9 * x : 0.9 + 0.09 * (1 - Math.exp(-(x - 1) / 2));
+  return Math.min(paced, (0.9 * elapsed) / FILL);
+}
 
 const clamp = (x) => Math.max(0, Math.min(1, x));
 const easeOut = (x) => 1 - (1 - x) ** 4;
@@ -21,11 +38,12 @@ function box(c, x, y, w, h, r) {
   c.roundRect(x, y, w, h, r);
 }
 
-export function createScan(canvas) {
+export function createScan(canvas, onProgress = () => {}) {
   const context = canvas.getContext("2d");
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let scene = null; // what is on the paper right now
   let frame = 0;
+  let ticker = 0;
   let timer = 0;
   let settle = null;
 
@@ -42,19 +60,41 @@ export function createScan(canvas) {
     draw(context, w, h, pose(performance.now()));
   }
 
+  // how far through the file we are, from 0 to 1
+  function fraction(now) {
+    if (scene.phase === "filling") return estimate(now - scene.startedAt, scene.expected);
+    if (scene.phase === "finishing") return mix(scene.from, 1, clamp((now - scene.finishedAt) / scene.ramp));
+    return scene.from ?? 0;
+  }
+
   // where the paper and line are at a moment in time
   function pose(now) {
     const { phase, lines, failed, message } = scene;
-    if (phase === "still") return { enter: 1, leave: 0, line: 0.45, settled: 0.45, lines, failed, message };
-    const enter = easeOut(clamp((now - scene.startedAt) / ENTER));
-    const idle = mix(WAIT_FROM, WAIT_TO, (1 - Math.cos((now - scene.startedAt) / 420)) / 2);
-    if (phase === "waiting") return { enter, leave: 0, line: idle, settled: 0, lines, failed, message };
-    const since = now - scene.revealedAt;
-    const swept = clamp(since / SWEEP);
-    const line = mix(scene.from, 1.03, swept);
-    // after the sweep, finish settling the last characters
-    const settled = line + clamp((since - SWEEP) / HOLD) * 0.3;
-    return { enter, leave: clamp((since - SWEEP - HOLD) / LEAVE), line, settled, lines, failed, message };
+    const base = { leave: 0, lines, failed, message, percent: null, shown: 0, now };
+    if (phase === "still") return { ...base, enter: 1, line: 0.45, settled: 0.45 };
+    const enter = reduced.matches ? 1 : easeOut(clamp((now - scene.startedAt) / ENTER));
+    const done = fraction(now);
+    if (phase === "filling") return { ...base, enter, line: done, settled: 0, percent: percentOf(done) };
+    const since = now - scene.finishedAt;
+    if (phase === "failed") return { ...base, enter, line: done, settled: 0, shown: clamp(since / 250), leave: clamp((since - FAIL + LEAVE) / LEAVE) };
+    if (reduced.matches) return { ...base, enter, line: 1, settled: 1.3 };
+    // the finishing touch: once the line is at the bottom, the characters fly into place
+    const after = since - scene.ramp;
+    return {
+      ...base, enter, line: done,
+      settled: clamp(after / SETTLE) * 1.3,
+      percent: after < 150 ? percentOf(done) : null,
+      leave: clamp((after - SETTLE - HOLD) / LEAVE),
+    };
+  }
+
+  function percentOf(done) {
+    return done >= 1 ? 100 : Math.min(99, Math.floor(done * 100));
+  }
+
+  function report(now) {
+    if (scene.phase === "filling") onProgress(percentOf(fraction(now)));
+    else if (scene.phase === "finishing") onProgress(percentOf(reduced.matches ? 1 : fraction(now)));
   }
 
   function draw(c, w, h, p) {
@@ -98,9 +138,22 @@ export function createScan(canvas) {
     c.restore();
 
     c.textBaseline = "middle";
+    // small marks drifting up from the line, so a long wait still looks alive
+    if (p.percent !== null && p.percent < 100 && !reduced.matches) {
+      c.font = `600 ${size * 0.8}px ui-monospace, Consolas, monospace`;
+      for (let i = 0; i < 18; i++) {
+        const rise = (p.now * (0.03 + 0.03 * random(i + 1)) + random(i + 7) * 140) % 140;
+        const my = by - 14 - rise;
+        if (my < y + 20) continue;
+        c.globalAlpha = alpha * (1 - rise / 140);
+        c.fillStyle = i % 4 ? "#7CF5D6" : "#FFD84D";
+        c.fillText("#*-|>_01"[i % 8], left + random(i + 3) * pw * 0.8, my);
+      }
+      c.globalAlpha = alpha;
+    }
+
     if (p.failed) {
-      const shown = clamp((p.settled - 0.55) / 0.2);
-      c.globalAlpha = shown * (1 - p.leave);
+      c.globalAlpha = p.shown * (1 - p.leave);
       c.fillStyle = "#FFC9BD";
       c.textAlign = "center";
       c.font = `700 ${size * 1.2}px "Familjen Grotesk", sans-serif`;
@@ -112,11 +165,12 @@ export function createScan(canvas) {
       const room = Math.floor((pw * 0.84) / width);
       p.lines.forEach((line, i) => {
         const ly = top + i * gap;
-        if (by < ly || ly > y + ph - 20) return;
+        if (ly > y + ph - 20) return;
         Array.from(line).slice(0, room).forEach((char, k) => {
           if (char === " ") return;
           const id = i * 41 + k;
           const e = easeOut(clamp(((p.settled * ph + y - ly) / ph - 0.04 * random(id + 5)) / 0.26));
+          if (e === 0) return;
           const mark = "#*|->".includes(char);
           c.save();
           c.translate(left + k * width + (random(id) - 0.5) * pw * 0.9 * (1 - e), ly - (random(id + 9) * 0.9 + 0.1) * ph * 0.2 * (1 - e));
@@ -141,6 +195,17 @@ export function createScan(canvas) {
       box(c, x - 44, by - 4, pw + 88, 8, 4);
       c.fill();
     }
+    if (p.percent !== null) {
+      c.globalAlpha = alpha;
+      c.fillStyle = "#FF5A3C";
+      box(c, x + pw / 2 - 44, by - 19, 88, 38, 19);
+      c.fill();
+      c.fillStyle = "#1D0600";
+      c.font = '700 21px "Familjen Grotesk", sans-serif';
+      c.textAlign = "center";
+      c.fillText(`${p.percent}%`, x + pw / 2, by + 1);
+      c.textAlign = "left";
+    }
     c.globalAlpha = 1;
   }
 
@@ -151,6 +216,7 @@ export function createScan(canvas) {
 
   function stop() {
     cancelAnimationFrame(frame);
+    clearInterval(ticker);
     clearTimeout(timer);
     frame = 0;
     settle?.();
@@ -167,29 +233,40 @@ export function createScan(canvas) {
       paint();
     },
 
-    start() {
+    start(file) {
       stop();
-      scene = { phase: reduced.matches ? "still" : "waiting", lines: [], failed: false, startedAt: performance.now() };
+      scene = { phase: "filling", lines: [], failed: false, startedAt: performance.now(), expected: expectedTime(file) };
+      onProgress(0);
+      // a timer reports the percentage even when no frames are drawn (reduced motion, background tab)
+      ticker = setInterval(() => {
+        report(performance.now());
+        if (reduced.matches) paint();
+      }, TICK);
       if (reduced.matches) paint();
       else loop();
     },
 
-    // Plays the reading of the file through, then resolves. A timer decides when it is over,
+    // Plays the rest of the file through, then resolves. A timer decides when it is over,
     // so the queue keeps moving even when the tab is in the background and no frames are drawn.
     finish({ ok, lines = [], reason = "" }) {
       const now = performance.now();
       const message = reason.startsWith("No text") ? "No text found" : "Could not be converted";
-      Object.assign(scene, { lines, failed: !ok, message });
-      if (scene.phase === "waiting") {
-        scene.from = pose(now).line;
-        Object.assign(scene, { phase: "reveal", revealedAt: now });
-      } else {
+      const from = fraction(now);
+      // a quick file still takes a moment to reach the bottom, so the line is seen to travel
+      const ramp = Math.max(RAMP, FILL - (now - scene.startedAt));
+      Object.assign(scene, { phase: ok ? "finishing" : "failed", lines, failed: !ok, message, from, ramp, finishedAt: now });
+      if (reduced.matches) {
+        if (ok) onProgress(100);
         paint();
       }
-      const wait = scene.phase === "reveal" ? SWEEP + HOLD + LEAVE : STILL;
+      const wait = reduced.matches ? STILL : ok ? ramp + SETTLE + HOLD + LEAVE : FAIL;
       return new Promise((done) => {
         settle = done;
-        timer = setTimeout(done, wait);
+        timer = setTimeout(() => {
+          if (ok) onProgress(100);
+          clearInterval(ticker);
+          done();
+        }, wait);
       });
     },
 
