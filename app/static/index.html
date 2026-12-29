@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="styles.css">
   <script src="app.js" type="module"></script>
 </head>
-<body data-view="ready">
+<body data-view="ready" data-solo="true">
   <main>
     <p class="brand">Markdown Studio</p>
     <div class="stage">
@@ -32,7 +32,8 @@
         <h1 id="done-title" tabindex="-1"></h1>
         <p id="result"></p>
         <ul id="failures"></ul>
-        <a class="primary download-main" id="download" download></a>
+        <a class="primary" id="download" download></a>
+        <p id="download-name"></p>
       </section>
     </div>
   </main>
@@ -45,7 +46,6 @@
     <div class="actions">
       <p id="notice" role="alert"></p>
       <button type="button" class="primary" id="convert" hidden></button>
-      <div id="segments" data-for="busy" aria-hidden="true"></div>
       <button type="button" class="quiet" id="reset" data-for="done">Convert more files</button>
     </div>
   </aside>

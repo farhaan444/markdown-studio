@@ -24,6 +24,14 @@ If it says a Windows component is missing, install the
 
 `uv run pytest` runs the tests. `uv run python -m app` starts the app on any system.
 
+## Where it installs, and how to uninstall
+
+Everything `start.bat` installs is saved in the same folder as `start.bat`, inside `.uv` (the setup tool and
+its own copy of Python) and `.venv` (MarkItDown and the other parts). Files you convert are held briefly in
+your Windows temporary folder and then deleted.
+
+**To uninstall, close the black window and delete the folder.**
+
 ## What it looks like
 
 ![A coral line with a percentage moving down a document while it converts](docs/images/converting.png)
@@ -39,6 +47,4 @@ If it says a Windows component is missing, install the
 
 ## More
 
-[Design](docs/superpowers/specs/2026-12-29-markdown-studio-design.md),
-[task list](docs/superpowers/plans/2026-12-29-markdown-studio.md),
 [MIT licence](LICENSE), [third-party notices](THIRD_PARTY_NOTICES.md).

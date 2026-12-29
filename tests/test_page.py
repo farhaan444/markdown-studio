@@ -197,7 +197,7 @@ def test_busy_controls_leave_with_the_busy_view(page, tmp_path):
     choose(page, file(tmp_path, "people.csv"))
     page.locator("#convert").click()
     expect(page.locator("#result")).to_be_visible(timeout=10000)
-    expect(page.locator("#segments")).to_be_hidden()
+    expect(page.locator("#segments")).to_have_count(0)
     expect(page.locator("#progress")).to_be_hidden()
 
 
@@ -292,3 +292,57 @@ def test_no_tick_when_nothing_converted(page, tmp_path):
     page.locator("#convert").click()
     expect(page.locator("#done-title")).to_have_text("Not completed", timeout=10000)
     expect(page.locator("#tick")).to_be_hidden()
+
+
+def test_one_file_is_centred_and_several_get_two_columns(page, tmp_path):
+    def centre(selector):
+        box = page.locator(selector).bounding_box()
+        return box["x"] + box["width"] / 2
+
+    assert abs(centre(".stage") - 640) < 2
+    choose(page, file(tmp_path, "people.csv"))
+    expect(rows(page)).to_have_count(1)
+    assert abs(centre(".stage") - 640) < 2
+    assert abs(centre("#files li") - 640) < 2
+    assert abs(centre("#convert") - 640) < 2
+    assert page.evaluate("document.documentElement.scrollHeight <= window.innerHeight")
+    choose(page, file(tmp_path, "letter.docx"))
+    expect(rows(page)).to_have_count(2)
+    assert centre(".stage") < 500 < 900 < centre("#files")
+
+
+def test_a_long_name_stays_off_the_download_button(page):
+    name = "Quarterly report with a very long descriptive file name " * 3 + ".csv"
+    page.locator("#picker").set_input_files({"name": name, "mimeType": "text/csv", "buffer": b"a,b\n1,2\n"})
+    page.locator("#convert").click()
+    link = page.locator("#download")
+    expect(link).to_have_text("Download Markdown", timeout=10000)
+    assert link.bounding_box()["height"] < 80
+    expect(page.locator("#download-name")).to_contain_text("Quarterly report")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_main_buttons_are_pills_with_an_icon(page, tmp_path):
+    choose(page, file(tmp_path, "people.csv"))
+    expect(page.locator("#convert svg")).to_have_count(1)
+    expect(page.locator("#convert")).to_have_css("border-radius", "999px")
+    page.locator("#convert").click()
+    expect(page.locator("#download svg")).to_have_count(1, timeout=10000)
+    expect(page.locator("#download")).to_have_css("border-radius", "999px")
+
+
+def test_a_long_list_scrolls_and_keeps_the_button_in_view(page):
+    page.locator("#picker").set_input_files([{"name": f"file {n}.csv", "mimeType": "text/csv", "buffer": b"a\n"} for n in range(20)])
+    expect(page.locator("#convert")).to_have_text("Convert 20 files", timeout=10000)
+    assert page.evaluate("document.documentElement.scrollHeight <= window.innerHeight")
+    assert page.locator("#files").evaluate("list => list.scrollHeight > list.clientHeight")
+    button = page.locator("#convert").bounding_box()
+    assert button["y"] + button["height"] <= 840
+
+
+def test_the_results_list_starts_at_the_top(page):
+    page.locator("#picker").set_input_files([{"name": f"f{n}.csv", "mimeType": "text/csv", "buffer": b"a,b\n1,2\n"} for n in range(12)])
+    page.set_viewport_size({"width": 1280, "height": 700})
+    page.locator("#convert").click()
+    expect(page.locator("#done-title")).to_be_visible(timeout=60000)
+    assert page.locator("#files").evaluate("list => list.scrollTop") == 0

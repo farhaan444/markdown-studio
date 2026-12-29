@@ -6,6 +6,7 @@ const MAX_BYTES = 100 * 1024 * 1024;
 const ICONS = {
   remove: "M4 4l8 8M12 4l-8 8",
   get: "M8 2.5v7.5M4.700 7L8 10.300 11.300 7M3 13.500h10",
+  go: "M2.5 8h10M8.500 3.500L13 8l-4.500 4.500",
 };
 
 const state = { view: "ready", files: [], current: 0 };
@@ -86,6 +87,11 @@ const DETAILS = {
   refused: (file) => file.reason,
 };
 
+// the main buttons: a short label with an icon in a round well, so they read as buttons
+function label(button, name, text) {
+  button.replaceChildren(element("span", { className: "well" }, icon(name)), element("span", { textContent: text }));
+}
+
 function updateRow(file) {
   const busy = state.view === "busy";
   const status = busy && file.status === "ready" ? "waiting" : file.status;
@@ -110,6 +116,7 @@ function updateRow(file) {
 
 function render() {
   document.body.dataset.view = state.view;
+  document.body.dataset.solo = state.files.length <= 1; // one file sits centred; several get their own column
   state.files.forEach(updateRow);
   const total = state.files.length;
   $("#count").textContent = total === 0 ? "No files yet" : total === 1 ? "1 file" : `${total} files`;
@@ -118,16 +125,11 @@ function render() {
   const checking = state.files.some((file) => file.status === "checking");
   $("#convert").hidden = state.view !== "ready" || ready === 0;
   $("#convert").disabled = checking;
-  $("#convert").textContent = ready === 1 ? "Convert 1 file" : `Convert ${ready} files`;
+  label($("#convert"), "go", ready === 1 ? "Convert 1 file" : `Convert ${ready} files`);
 
   if (state.view === "busy") {
     const queue = accepted();
     $("#progress").textContent = `File ${state.current + 1} of ${queue.length}`;
-    $("#segments").replaceChildren(...queue.map((file) => {
-      const segment = element("span");
-      segment.dataset.status = file.status;
-      return segment;
-    }));
   }
 }
 
@@ -141,14 +143,17 @@ function renderResults() {
 
   const link = $("#download");
   link.hidden = good.length === 0;
+  const name = good.length === 1 ? markdownName(good[0]) : "";
+  $("#download-name").textContent = name;
+  $("#download-name").title = name;
   if (good.length === 1) {
     link.href = `api/files/${good[0].id}/download`;
-    link.download = markdownName(good[0]);
-    link.textContent = `Download ${markdownName(good[0])}`;
+    link.download = name;
+    label(link, "get", "Download Markdown");
   } else if (good.length > 1) {
     link.href = `api/download?ids=${good.map((file) => file.id).join(",")}`;
     link.download = "markdown-files.zip";
-    link.textContent = "Download ZIP";
+    label(link, "get", "Download ZIP");
   }
 }
 
@@ -242,6 +247,7 @@ async function convertAll() {
   state.view = "done";
   renderResults();
   render();
+  $("#files").scrollTop = 0;
   $("#done-title").focus();
 }
 
