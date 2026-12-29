@@ -82,12 +82,32 @@ def find_chrome(env) -> str | None:
     return None
 
 
-def open_page(url: str) -> None:
+def open_page(url: str) -> str | None:
+    """Opens the page and names the browser used, or None if nothing opened."""
     chrome = find_chrome(os.environ)
     if chrome:
-        subprocess.Popen([chrome, url])
+        try:
+            subprocess.Popen([chrome, url])
+            return "Chrome"
+        except OSError:
+            pass  # try the default browser instead
+    return "Your web browser" if webbrowser.open(url) else None
+
+
+def announce(url: str, open_browser: bool) -> None:
+    """Tells the person, step by step, what is happening in the black window."""
+    if open_browser:
+        name = "Chrome" if find_chrome(os.environ) else "your web browser"
+        print(f"\nReady. Opening {name}...", flush=True)
+        opened = open_page(url)
+        if opened:
+            print(f"{opened} has been opened. You can start converting files.")
+            print(f"If you do not see the page, type this address into Chrome: {url}")
+        else:
+            print(f"Windows could not open a browser. Type this address into Chrome: {url}")
     else:
-        webbrowser.open(url)
+        print(f"\nReady at {url}")
+    print("\nKeep this window open while you use Markdown Studio.\nClose this window to stop it.\n", flush=True)
 
 
 class Server(uvicorn.Server):
@@ -98,12 +118,11 @@ class Server(uvicorn.Server):
     async def startup(self, sockets=None):
         await super().startup(sockets=sockets)
         if self.started:
-            print(f"\nMarkdown Studio is running at {self.url}\nKeep this window open. Close it to stop.\n", flush=True)
-            if not os.environ.get("MARKDOWN_STUDIO_NO_BROWSER"):
-                open_page(self.url)
+            announce(self.url, open_browser=not os.environ.get("MARKDOWN_STUDIO_NO_BROWSER"))
 
 
 def main() -> None:
+    print("Loading the converter...", flush=True)
     check_runtime()
     from app.server import create_app  # after the check, because it loads the converter
 
@@ -113,8 +132,11 @@ def main() -> None:
     config = uvicorn.Config(create_app(workdir), log_level="warning")
     try:
         Server(config, f"http://127.0.0.1:{port}/").run(sockets=[sock])
+    except KeyboardInterrupt:
+        pass  # Ctrl+C is a normal way to stop
     finally:
         lock.close()
+    print("Markdown Studio has stopped.")
 
 
 if __name__ == "__main__":
