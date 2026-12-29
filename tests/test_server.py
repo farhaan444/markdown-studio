@@ -47,7 +47,9 @@ def test_add_refuses_oversize(client, monkeypatch):
 
 def test_convert_and_download(client):
     file_id = add(client).json()["id"]
-    assert client.post(f"/api/files/{file_id}/convert").json() == {"id": file_id, "output_name": "people.md"}
+    body = client.post(f"/api/files/{file_id}/convert").json()
+    assert (body["id"], body["output_name"]) == (file_id, "people.md")
+    assert any("4821" in line for line in body["preview"])
     response = client.get(f"/api/files/{file_id}/download")
     assert "4821" in response.text
     assert 'filename="people.md"' in response.headers["content-disposition"]

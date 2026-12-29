@@ -1,0 +1,212 @@
+"""The page, driven in a real browser against a real server."""
+import os
+import re
+import socket
+import threading
+import time
+import zipfile
+from pathlib import Path
+
+import pytest
+import uvicorn
+from playwright.sync_api import expect, sync_playwright
+
+from app.server import create_app
+from tests import samples
+
+PREINSTALLED = "/opt/pw-browsers/chromium"
+
+
+class Running:
+    def __init__(self, workdir: Path):
+        with socket.socket() as probe:
+            probe.bind(("127.0.0.1", 0))
+            port = probe.getsockname()[1]
+        self.url = f"http://127.0.0.1:{port}/"
+        self.workdir = workdir
+        self.server = uvicorn.Server(uvicorn.Config(create_app(workdir), host="127.0.0.1", port=port, log_level="error"))
+        self.thread = threading.Thread(target=self.server.run, daemon=True)
+        self.thread.start()
+        while not self.server.started:
+            time.sleep(0.02)
+
+    def stop(self):
+        self.server.should_exit = True
+        self.thread.join(timeout=10)
+
+
+@pytest.fixture(scope="module")
+def browser():
+    with sync_playwright() as playwright:
+        path = os.environ.get("CHROMIUM_PATH") or (PREINSTALLED if Path(PREINSTALLED).exists() else None)
+        chromium = playwright.chromium.launch(executable_path=path)
+        yield chromium
+        chromium.close()
+
+
+@pytest.fixture
+def running(tmp_path):
+    server = Running(tmp_path / "work")
+    yield server
+    server.stop()
+
+
+@pytest.fixture
+def page(browser, running):
+    context = browser.new_context(accept_downloads=True, viewport={"width": 1280, "height": 840})
+    tab = context.new_page()
+    tab.set_default_timeout(6000)
+    tab.problems = []
+    tab.requests = []
+    tab.on("pageerror", lambda error: tab.problems.append(str(error)))
+    tab.on("console", lambda m: tab.problems.append(m.text) if "Content Security Policy" in m.text else None)
+    tab.on("request", lambda request: tab.requests.append(request.url))
+    tab.goto(running.url)
+    yield tab
+    context.close()
+    assert tab.problems == []
+
+
+def file(tmp_path, name, make=None):
+    make = make or samples.ALL[name][0]
+    return str(make(tmp_path / name))
+
+
+def choose(page, *paths):
+    page.locator("#picker").set_input_files(list(paths))
+
+
+def rows(page):
+    return page.locator("#files li")
+
+
+def test_lists_name_kind_and_size(page, tmp_path):
+    expect(page.locator("#convert")).to_be_hidden()
+    choose(page, file(tmp_path, "people.csv"))
+    expect(rows(page)).to_have_count(1)
+    expect(rows(page).first).to_contain_text("people.csv")
+    expect(rows(page).first).to_contain_text(re.compile(r"CSV, \d+ B"))
+    expect(page.locator("#convert")).to_have_text("Convert 1 file")
+
+
+def test_dropping_a_file_adds_it(page):
+    data = page.evaluate_handle("""() => { const d = new DataTransfer();
+        d.items.add(new File(['a,b\\n1,2\\n'], 'dropped.csv')); return d; }""")
+    page.dispatch_event("body", "drop", {"dataTransfer": data})
+    expect(rows(page).first).to_contain_text("dropped.csv")
+
+
+def test_refused_file_shows_reason_and_is_not_counted(page, tmp_path):
+    choose(page, file(tmp_path, "photo.png", samples.png), file(tmp_path, "people.csv"))
+    expect(rows(page).nth(0)).to_contain_text("need online services")
+    expect(page.locator("#convert")).to_have_text("Convert 1 file")
+
+
+def test_remove(page, tmp_path, running):
+    choose(page, file(tmp_path, "people.csv"))
+    page.get_by_role("button", name="Remove people.csv").click()
+    expect(rows(page)).to_have_count(0)
+    expect(page.locator("#convert")).to_be_hidden()
+    page.wait_for_timeout(200)
+    assert list(running.workdir.iterdir()) == []
+
+
+def test_file_names_are_shown_as_text(page):
+    page.locator("#picker").set_input_files({"name": "<img src=x onerror=alert(1)>.csv", "mimeType": "text/csv", "buffer": b"a\n"})
+    expect(rows(page).first).to_contain_text("<img src=x onerror=alert(1)>.csv")
+    expect(page.locator("#files img")).to_have_count(0)
+
+
+def test_converts_in_order_names_failures_and_zips_the_rest(page, tmp_path):
+    scan = file(tmp_path, "scan.pdf", lambda p: samples.pdf(p, text=None))
+    choose(page, file(tmp_path, "people.csv"), scan, file(tmp_path, "letter.docx"))
+    expect(page.locator("#convert")).to_have_text("Convert 3 files")
+    page.locator("#convert").click()
+    expect(page.locator("#progress")).to_have_text("File 1 of 3")
+    expect(page.locator("#progress")).to_have_text("File 2 of 3")
+    expect(page.locator("#result")).to_have_text("2 files are ready", timeout=20000)
+    expect(page.locator("#failures")).to_contain_text("scan.pdf")
+    expect(page.locator("#failures")).to_contain_text("It looks like a scan")
+    with page.expect_download() as info:
+        page.get_by_role("link", name="Download ZIP").click()
+    assert info.value.suggested_filename == "markdown-files.zip"
+    assert sorted(zipfile.ZipFile(info.value.path()).namelist()) == ["letter.md", "people.md"]
+    with page.expect_download() as one:
+        page.get_by_role("link", name="Download letter.md").click()
+    assert one.value.suggested_filename == "letter.md"
+
+
+def test_one_file_downloads_as_markdown_then_starts_over(page, tmp_path, running):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    expect(page.locator("#result")).to_have_text("1 file is ready", timeout=10000)
+    with page.expect_download() as info:
+        page.locator("#download").click()
+    assert info.value.suggested_filename == "people.md"
+    assert "4821" in Path(info.value.path()).read_text(encoding="utf-8")
+    page.get_by_role("button", name="Convert more files").click()
+    expect(rows(page)).to_have_count(0)
+    expect(page.locator("#picker")).to_be_attached()
+    page.wait_for_timeout(200)
+    assert list(running.workdir.iterdir()) == []
+
+
+def test_says_when_the_converter_has_stopped(page, tmp_path, running):
+    choose(page, file(tmp_path, "people.csv"))
+    expect(page.locator("#convert")).to_be_visible()
+    running.stop()
+    page.locator("#convert").click()
+    expect(page.locator("#notice")).to_have_text("The converter has stopped. Start it again, then reload this page.")
+
+
+def test_scan_shows_while_converting(page, tmp_path):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    expect(page.locator("#scan")).to_be_visible()
+
+
+def test_reduced_motion_runs_no_animation_loop(browser, running, tmp_path):
+    context = browser.new_context(reduced_motion="reduce")
+    context.add_init_script("window.frames_ = 0; const raf = window.requestAnimationFrame.bind(window);"
+                            "window.requestAnimationFrame = (f) => { window.frames_++; return raf(f); };")
+    tab = context.new_page()
+    tab.goto(running.url)
+    choose(tab, file(tmp_path, "people.csv"))
+    tab.locator("#convert").click()
+    expect(tab.locator("#result")).to_have_text("1 file is ready", timeout=10000)
+    assert tab.evaluate("window.frames_") == 0
+    context.close()
+
+
+def test_narrow_window_has_no_sideways_scroll(page, tmp_path):
+    page.set_viewport_size({"width": 390, "height": 800})
+    choose(page, file(tmp_path, "people.csv"))
+    expect(rows(page)).to_have_count(1)
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_nothing_leaves_the_computer(page, tmp_path, running):
+    choose(page, file(tmp_path, "page.html"))
+    page.locator("#convert").click()
+    expect(page.locator("#result")).to_be_visible(timeout=10000)
+    assert all(url.startswith((running.url, "data:", "blob:")) for url in page.requests)
+
+
+def test_busy_controls_leave_with_the_busy_view(page, tmp_path):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    expect(page.locator("#result")).to_be_visible(timeout=10000)
+    expect(page.locator("#segments")).to_be_hidden()
+    expect(page.locator("#progress")).to_be_hidden()
+
+
+def test_headline_fits_on_two_lines(page):
+    heading = page.locator(".intro h1")
+    assert heading.evaluate("h => h.offsetHeight <= parseFloat(getComputedStyle(h).lineHeight) * 2 + 2")
+
+
+def test_download_button_uses_the_button_type(page, tmp_path):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    expect(page.locator("#download")).to_have_css("font-size", "21px", timeout=10000)
+    expect(page.locator("#download")).to_have_css("font-weight", "700")

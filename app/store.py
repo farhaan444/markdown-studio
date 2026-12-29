@@ -36,6 +36,7 @@ class Entry:
     source: Path
     markdown: Path | None = None
     output_name: str | None = None
+    preview: list[str] | None = None
 
 
 class Store:
@@ -79,6 +80,8 @@ class Store:
             target.write_text(markdown, encoding="utf-8")
             entry.output_name = self._unused(output_name(entry.name))
             entry.markdown = target
+            # a few real lines for the page's scan animation to reveal
+            entry.preview = [line[:40] for line in markdown.splitlines()[:40] if line.strip()][:10]
             entry.source.unlink(missing_ok=True)
 
     def _unused(self, name: str) -> str:

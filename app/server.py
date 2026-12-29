@@ -73,7 +73,7 @@ def create_app(workdir: Path) -> FastAPI:
             store.convert(entry)
         except ConversionFailed as failed:
             return reason(422, failed.reason)
-        return {"id": entry.id, "output_name": entry.output_name}
+        return {"id": entry.id, "output_name": entry.output_name, "preview": entry.preview}
 
     @app.get("/api/files/{file_id}/download")
     def download(file_id: str):
