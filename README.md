@@ -3,7 +3,19 @@
 Turn documents into Markdown on your own computer. A local web page for Microsoft's
 [MarkItDown](https://github.com/microsoft/markitdown), so nobody has to use the command line.
 
-**Status: in development. There is nothing to run yet.**
+**Status: early version, being tested on Windows.**
+
+## Run it (Windows 10 or 11)
+
+1. Download this repository (green **Code** button, then **Download ZIP**) and unzip it.
+2. Double-click `start.bat`. The first run needs the internet, about 1 GB of free space and a few minutes.
+3. Chrome opens on the page. Keep the black window open; closing it stops the website.
+
+Windows may warn about a downloaded file. Choose **More info**, then **Run anyway**.
+
+## For developers
+
+`uv run pytest` runs the tests. `uv run python -m app` starts the app on any system.
 
 - Accepts PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx, .xls), HTML, CSV, JSON, XML, ZIP and EPUB.
 - Your files never leave your computer. No login.
