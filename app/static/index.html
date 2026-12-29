@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Markdown Studio</title>
+  <link rel="icon" href="icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" type="module"></script>
+</head>
+<body data-view="ready">
+  <main>
+    <p class="brand">Markdown Studio</p>
+    <div class="stage">
+      <section class="drop" data-for="ready">
+        <div class="intro">
+          <svg class="intro-icon" width="40" height="40" viewBox="0 0 40 40" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 27V8M12 15.5L20 7.5l8 8M7 32h26"/></svg>
+          <h1>Drop files.<br>Get Markdown.</h1>
+          <p>Works with PDF, Word, PowerPoint, Excel, HTML, CSV, JSON, XML, ZIP and EPUB. Files stay on your computer.</p>
+          <button type="button" class="outline" id="choose">Choose files</button>
+          <input type="file" id="picker" multiple hidden accept=".pdf,.docx,.pptx,.xlsx,.xls,.html,.htm,.csv,.json,.xml,.zip,.epub">
+        </div>
+        <div class="sample"><canvas id="sample" aria-hidden="true"></canvas></div>
+      </section>
+      <section class="working" data-for="busy">
+        <canvas id="scan" role="img" aria-label="A bright line scans the document and turns it into Markdown"></canvas>
+      </section>
+      <section class="results" data-for="done">
+        <h1 id="result" tabindex="-1"></h1>
+        <ul id="failures"></ul>
+        <a class="primary download-main" id="download" download></a>
+      </section>
+    </div>
+  </main>
+  <aside>
+    <div class="list-head">
+      <h2 id="count">No files yet</h2>
+      <span id="progress" role="status" data-for="busy"></span>
+    </div>
+    <ul id="files"></ul>
+    <div class="actions">
+      <p id="notice" role="alert"></p>
+      <button type="button" class="primary" id="convert" hidden></button>
+      <div id="segments" data-for="busy" aria-hidden="true"></div>
+      <button type="button" class="quiet" id="reset" data-for="done">Convert more files</button>
+    </div>
+  </aside>
+</body>
+</html>
