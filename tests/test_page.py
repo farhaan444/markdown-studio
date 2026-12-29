@@ -294,7 +294,7 @@ def test_no_tick_when_nothing_converted(page, tmp_path):
     expect(page.locator("#tick")).to_be_hidden()
 
 
-def test_one_file_is_centred_and_several_get_two_columns(page, tmp_path):
+def test_empty_page_is_centred_and_any_file_moves_to_the_side(page, tmp_path):
     def centre(selector):
         box = page.locator(selector).bounding_box()
         return box["x"] + box["width"] / 2
@@ -302,13 +302,42 @@ def test_one_file_is_centred_and_several_get_two_columns(page, tmp_path):
     assert abs(centre(".stage") - 640) < 2
     choose(page, file(tmp_path, "people.csv"))
     expect(rows(page)).to_have_count(1)
-    assert abs(centre(".stage") - 640) < 2
-    assert abs(centre("#files li") - 640) < 2
-    assert abs(centre("#convert") - 640) < 2
-    assert page.evaluate("document.documentElement.scrollHeight <= window.innerHeight")
-    choose(page, file(tmp_path, "letter.docx"))
-    expect(rows(page)).to_have_count(2)
     assert centre(".stage") < 500 < 900 < centre("#files")
+    page.locator("#convert").click()
+    expect(page.locator("#result")).to_be_visible(timeout=10000)
+    assert centre(".stage") < 500 < 900 < centre("#files")
+    page.get_by_role("button", name="Convert more files").click()
+    assert abs(centre(".stage") - 640) < 2
+
+
+OVERLAPS = """() => {
+    const boxes = [['stage', '.stage'], ['list', '#files'], ['buttons', '.actions'], ['title', '.brand']]
+        .map(([name, q]) => [name, document.querySelector(q).getBoundingClientRect()]).filter(([, b]) => b.width && b.height);
+    const found = [];
+    boxes.forEach(([a, p], i) => boxes.slice(i + 1).forEach(([b, q]) => {
+        if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) found.push(a + ' over ' + b);
+    }));
+    const stage = document.querySelector('.stage').getBoundingClientRect();
+    for (const node of document.querySelectorAll('.stage h1, .stage button, .stage a, .stage .intro p, #tick, #download-name')) {
+        const b = node.getBoundingClientRect();
+        if (b.height && (b.top < stage.top - 1 || b.bottom > stage.bottom + 1)) found.push((node.id || node.tagName) + ' cut off');
+    }
+    if (document.documentElement.scrollWidth > innerWidth) found.push('sideways scroll');
+    return found;
+}"""
+
+
+@pytest.mark.parametrize("width,height", [(1920, 950), (1536, 730), (1366, 650), (1280, 600), (1093, 500), (900, 560), (800, 600)])
+def test_nothing_overlaps_at_common_window_sizes(page, tmp_path, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    assert page.evaluate(OVERLAPS) == [], "empty"
+    choose(page, file(tmp_path, "people.csv"))
+    expect(page.locator("#convert")).to_be_visible()
+    assert page.evaluate(OVERLAPS) == [], "one file"
+    page.locator("#convert").click()
+    expect(page.locator("#download")).to_be_visible(timeout=10000)
+    page.wait_for_timeout(400)
+    assert page.evaluate(OVERLAPS) == [], "done"
 
 
 def test_a_long_name_stays_off_the_download_button(page):
@@ -346,3 +375,18 @@ def test_the_results_list_starts_at_the_top(page):
     page.locator("#convert").click()
     expect(page.locator("#done-title")).to_be_visible(timeout=60000)
     assert page.locator("#files").evaluate("list => list.scrollTop") == 0
+
+
+@pytest.mark.parametrize("width,height", [(1536, 730), (1366, 650), (1280, 600)])
+def test_a_laptop_window_needs_no_page_scroll(page, tmp_path, width, height):
+    fits = "document.documentElement.scrollHeight <= window.innerHeight"
+    page.set_viewport_size({"width": width, "height": height})
+    assert page.evaluate(fits), "empty"
+    page.locator("#picker").set_input_files([{"name": "a very long quarterly report name " * 4 + ".csv", "mimeType": "text/csv", "buffer": b"a,b\n1,2\n"}])
+    expect(page.locator("#convert")).to_be_visible()
+    assert page.evaluate(fits), "one file"
+    page.locator("#convert").click()
+    expect(page.locator("#download")).to_be_visible(timeout=10000)
+    page.wait_for_timeout(400)
+    assert page.evaluate(fits) and page.evaluate(OVERLAPS) == [], "done"
+    assert page.locator("#download-name").bounding_box()["height"] >= 15, "the file name is squashed"

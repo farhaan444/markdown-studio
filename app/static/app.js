@@ -116,7 +116,7 @@ function updateRow(file) {
 
 function render() {
   document.body.dataset.view = state.view;
-  document.body.dataset.solo = state.files.length <= 1; // one file sits centred; several get their own column
+  document.body.dataset.empty = state.files.length === 0; // centred until there is a file, then the list takes its own column
   state.files.forEach(updateRow);
   const total = state.files.length;
   $("#count").textContent = total === 0 ? "No files yet" : total === 1 ? "1 file" : `${total} files`;
