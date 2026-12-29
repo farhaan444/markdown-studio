@@ -11,6 +11,7 @@ import pytest
 import uvicorn
 from playwright.sync_api import expect, sync_playwright
 
+from app import store
 from app.server import create_app
 from tests import samples
 
@@ -196,7 +197,7 @@ def test_busy_controls_leave_with_the_busy_view(page, tmp_path):
     choose(page, file(tmp_path, "people.csv"))
     page.locator("#convert").click()
     expect(page.locator("#result")).to_be_visible(timeout=10000)
-    expect(page.locator("#segments")).to_be_hidden()
+    expect(page.locator("#segments")).to_have_count(0)
     expect(page.locator("#progress")).to_be_hidden()
 
 
@@ -227,3 +228,165 @@ def test_oversize_file_is_not_uploaded(page):
         document.body.dispatchEvent(drop); }""")
     expect(rows(page).first).to_contain_text("This file is over 100 MB.")
     assert not any("api/files" in url for url in page.requests)
+
+
+def test_each_file_type_has_its_own_coloured_icon(page, tmp_path):
+    choose(page, file(tmp_path, "report.pdf"), file(tmp_path, "budget.xlsx"), file(tmp_path, "letter.docx"),
+           file(tmp_path, "photo.png", samples.png))
+    badges = page.locator("#files .badge")
+    expect(badges).to_have_text(["PDF", "XLS", "DOC", "PNG"])
+    expect(page.locator("#convert")).to_have_text("Convert 3 files")
+    colours = [badges.nth(n).locator("path").first.evaluate("p => getComputedStyle(p).fill") for n in range(4)]
+    assert len(set(colours)) == 4
+
+
+@pytest.fixture
+def slow(monkeypatch):
+    """Makes each conversion take a while, as a large file does."""
+    real = store.convert
+
+    def wait(path, name):
+        time.sleep(2.5)
+        return real(path, name)
+
+    monkeypatch.setattr(store, "convert", wait)
+
+
+def percent(page):
+    return int(page.locator("#percent").get_attribute("aria-valuenow"))
+
+
+def test_percentage_climbs_and_waits_for_the_converter(page, tmp_path, slow):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    seen = []
+    for _ in range(4):
+        page.wait_for_timeout(500)
+        seen.append(percent(page))
+    assert seen == sorted(seen) and 0 < seen[0] < seen[-1] < 100, seen
+    expect(page.locator("#percent")).to_have_attribute("aria-valuenow", "100", timeout=5000)
+    expect(page.locator("#result")).to_be_visible(timeout=10000)
+
+
+def test_percentage_climbs_with_reduced_motion_too(browser, running, tmp_path, slow):
+    context = browser.new_context(reduced_motion="reduce")
+    tab = context.new_page()
+    tab.goto(running.url)
+    choose(tab, file(tmp_path, "people.csv"))
+    tab.locator("#convert").click()
+    tab.wait_for_timeout(1200)
+    assert 0 < percent(tab) < 100
+    context.close()
+
+
+def test_results_show_a_completed_tick(page, tmp_path):
+    choose(page, file(tmp_path, "people.csv"))
+    page.locator("#convert").click()
+    expect(page.locator("#done-title")).to_have_text("Completed", timeout=10000)
+    expect(page.locator("#tick")).to_be_visible()
+    expect(page.locator("#result")).to_have_text("1 file is ready")
+
+
+def test_no_tick_when_nothing_converted(page, tmp_path):
+    choose(page, file(tmp_path, "scan.pdf", lambda p: samples.pdf(p, text=None)))
+    page.locator("#convert").click()
+    expect(page.locator("#done-title")).to_have_text("Not completed", timeout=10000)
+    expect(page.locator("#tick")).to_be_hidden()
+
+
+def test_empty_page_is_centred_and_any_file_moves_to_the_side(page, tmp_path):
+    def centre(selector):
+        box = page.locator(selector).bounding_box()
+        return box["x"] + box["width"] / 2
+
+    assert abs(centre(".stage") - 640) < 2
+    choose(page, file(tmp_path, "people.csv"))
+    expect(rows(page)).to_have_count(1)
+    assert centre(".stage") < 500 < 900 < centre("#files")
+    page.locator("#convert").click()
+    expect(page.locator("#result")).to_be_visible(timeout=10000)
+    assert centre(".stage") < 500 < 900 < centre("#files")
+    page.get_by_role("button", name="Convert more files").click()
+    assert abs(centre(".stage") - 640) < 2
+
+
+OVERLAPS = """() => {
+    const boxes = [['stage', '.stage'], ['list', '#files'], ['buttons', '.actions'], ['title', '.brand']]
+        .map(([name, q]) => [name, document.querySelector(q).getBoundingClientRect()]).filter(([, b]) => b.width && b.height);
+    const found = [];
+    boxes.forEach(([a, p], i) => boxes.slice(i + 1).forEach(([b, q]) => {
+        if (p.left < q.right - 1 && q.left < p.right - 1 && p.top < q.bottom - 1 && q.top < p.bottom - 1) found.push(a + ' over ' + b);
+    }));
+    const stage = document.querySelector('.stage').getBoundingClientRect();
+    for (const node of document.querySelectorAll('.stage h1, .stage button, .stage a, .stage .intro p, #tick, #download-name')) {
+        const b = node.getBoundingClientRect();
+        if (b.height && (b.top < stage.top - 1 || b.bottom > stage.bottom + 1)) found.push((node.id || node.tagName) + ' cut off');
+    }
+    if (document.documentElement.scrollWidth > innerWidth) found.push('sideways scroll');
+    return found;
+}"""
+
+
+@pytest.mark.parametrize("width,height", [(1920, 950), (1536, 730), (1366, 650), (1280, 600), (1093, 500), (900, 560), (800, 600)])
+def test_nothing_overlaps_at_common_window_sizes(page, tmp_path, width, height):
+    page.set_viewport_size({"width": width, "height": height})
+    assert page.evaluate(OVERLAPS) == [], "empty"
+    choose(page, file(tmp_path, "people.csv"))
+    expect(page.locator("#convert")).to_be_visible()
+    assert page.evaluate(OVERLAPS) == [], "one file"
+    page.locator("#convert").click()
+    expect(page.locator("#download")).to_be_visible(timeout=10000)
+    page.wait_for_timeout(400)
+    assert page.evaluate(OVERLAPS) == [], "done"
+
+
+def test_a_long_name_stays_off_the_download_button(page):
+    name = "Quarterly report with a very long descriptive file name " * 3 + ".csv"
+    page.locator("#picker").set_input_files({"name": name, "mimeType": "text/csv", "buffer": b"a,b\n1,2\n"})
+    page.locator("#convert").click()
+    link = page.locator("#download")
+    expect(link).to_have_text("Download Markdown", timeout=10000)
+    assert link.bounding_box()["height"] < 80
+    expect(page.locator("#download-name")).to_contain_text("Quarterly report")
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth")
+
+
+def test_main_buttons_are_pills_with_an_icon(page, tmp_path):
+    choose(page, file(tmp_path, "people.csv"))
+    expect(page.locator("#convert svg")).to_have_count(1)
+    expect(page.locator("#convert")).to_have_css("border-radius", "999px")
+    page.locator("#convert").click()
+    expect(page.locator("#download svg")).to_have_count(1, timeout=10000)
+    expect(page.locator("#download")).to_have_css("border-radius", "999px")
+
+
+def test_a_long_list_scrolls_and_keeps_the_button_in_view(page):
+    page.locator("#picker").set_input_files([{"name": f"file {n}.csv", "mimeType": "text/csv", "buffer": b"a\n"} for n in range(20)])
+    expect(page.locator("#convert")).to_have_text("Convert 20 files", timeout=10000)
+    assert page.evaluate("document.documentElement.scrollHeight <= window.innerHeight")
+    assert page.locator("#files").evaluate("list => list.scrollHeight > list.clientHeight")
+    button = page.locator("#convert").bounding_box()
+    assert button["y"] + button["height"] <= 840
+
+
+def test_the_results_list_starts_at_the_top(page):
+    page.locator("#picker").set_input_files([{"name": f"f{n}.csv", "mimeType": "text/csv", "buffer": b"a,b\n1,2\n"} for n in range(12)])
+    page.set_viewport_size({"width": 1280, "height": 700})
+    page.locator("#convert").click()
+    expect(page.locator("#done-title")).to_be_visible(timeout=60000)
+    assert page.locator("#files").evaluate("list => list.scrollTop") == 0
+
+
+@pytest.mark.parametrize("width,height", [(1536, 730), (1366, 650), (1280, 600)])
+def test_a_laptop_window_needs_no_page_scroll(page, tmp_path, width, height):
+    fits = "document.documentElement.scrollHeight <= window.innerHeight"
+    page.set_viewport_size({"width": width, "height": height})
+    assert page.evaluate(fits), "empty"
+    page.locator("#picker").set_input_files([{"name": "a very long quarterly report name " * 4 + ".csv", "mimeType": "text/csv", "buffer": b"a,b\n1,2\n"}])
+    expect(page.locator("#convert")).to_be_visible()
+    assert page.evaluate(fits), "one file"
+    page.locator("#convert").click()
+    expect(page.locator("#download")).to_be_visible(timeout=10000)
+    page.wait_for_timeout(400)
+    assert page.evaluate(fits) and page.evaluate(OVERLAPS) == [], "done"
+    assert page.locator("#download-name").bounding_box()["height"] >= 15, "the file name is squashed"
