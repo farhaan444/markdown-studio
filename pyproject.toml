@@ -28,3 +28,4 @@ package = false
 [tool.pytest.ini_options]
 pythonpath = ["."]
 testpaths = ["tests"]
+filterwarnings = ["ignore:The xlrd engine is deprecated"]
