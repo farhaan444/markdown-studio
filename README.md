@@ -8,7 +8,7 @@ Turn documents into Markdown on your own computer. A local web page for Microsof
 - Accepts PDF, Word (.docx), PowerPoint (.pptx), Excel (.xlsx, .xls), HTML, CSV, JSON, XML, ZIP and EPUB.
 - Your files never leave your computer. No login.
 - Add many files at once. Download each one, or all of them as a ZIP.
-- Windows first. Mac and Linux can follow later.
+- Windows compatibale only, Mac & Linux to follow. 
 
 ## Run it (Windows 10 or 11)
 
@@ -40,7 +40,7 @@ your Windows temporary folder and then deleted.
 
 ## Good to know
 
-- Audio, pictures and YouTube links are not accepted, because they need online services.
+- Audio, pictures and YouTube links are not accepted, because they require online services.
 - A scanned PDF has no text inside, so it cannot be converted.
 - Save older .doc and .ppt files as .docx or .pptx first.
 - The limit is 100 MB per file.
